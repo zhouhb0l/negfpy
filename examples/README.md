@@ -1,56 +1,38 @@
-# Examples
+# Harmonic examples
 
-The repository contains API examples but does not bundle material IFC files:
+Run these commands from the repository root after installation:
 
-- `anharmonic_toy_scba.py` runs the reduced-unit anharmonic toy model.
-- `bulk_rta_silicon.py` safely runs audited FC2-only bands, DOS, and group
-  velocities by default; FC3/SMRTA requires two explicit heavy-work flags.
-- `run_ifc_bulk.py` is the generic entry point for harmonic calculations from an
-  IFC configuration.
-- `configs/ifc_bulk_template.json` is the generic IFC configuration template.
-
-Run the toy example with:
-
-```bash
-python examples/anharmonic_toy_scba.py
+```sh
+negf-harmonic examples/tan/input.json
+negf-harmonic examples/graphene/input.json
 ```
 
-Run the safe FC2-only silicon material example with:
+Each folder contains one JSON configuration, the supplied harmonic
+`FORCE_CONSTANTS`, a unit-cell `POSCAR`, and the corresponding supercell
+`SPOSCAR`. The original TaN study supplied only its supercell structure;
+its unit cell was derived from that structure using the declared 4x4x4 repeats.
+File hashes and this derivation are recorded in `input-provenance.json`.
 
-```bash
-python examples/bulk_rta_silicon.py \
-  --crystal /path/to/phono3py_disp.yaml \
-  --fc2 /path/to/fc2.hdf5
-```
+The commands write transmission data, a plot, a JSON report, and a snapshot
+of the JSON input below `generated/tan` and `generated/graphene` in the repository. Output paths
+are resolved relative to each input JSON; `../../generated/tan` and
+`../../generated/graphene` therefore select these folders. The inputs
+use 17 frequencies and complete coarse transverse meshes (2x2 for TaN,
+2x1 for graphene), with three principal layers in the device. They exercise
+installation and output behavior without a convergence study.
 
-The cubic contraction is intentionally unreachable by default. Request it
-only in a heavy-work environment and archive the result outside the source
-tree:
+`release_preflight` is false in these examples because the supplied IFCs and
+coarse grids are demonstration inputs. The solver still requires every
+requested wavevector to succeed, uses one fixed lead regulator, and retains
+all force-constant terms. The reports expose the input and operator audit
+results. See the user guide for the audit and convergence requirements for
+scientific results.
 
-```bash
-python examples/bulk_rta_silicon.py \
-  --crystal /path/to/phono3py_disp.yaml \
-  --fc2 /path/to/fc2.hdf5 \
-  --fc3 /path/to/fc3.hdf5 \
-  --run-fc3 --allow-heavy \
-  --output ../artifacts/silicon-rta.h5
-```
+## TaN regression at one frequency
 
-The HDF5 output uses the checked `negfpy.bulk` RTA archive schema. The default
-3x3x3 mesh is an API exercise, not a converged material result. See
-[`docs/bulk_rta.md`](../docs/bulk_rta.md) for conventions and convergence
-requirements.
-
-Generate and edit an IFC configuration before running a material calculation:
-
-```bash
-python examples/run_ifc_bulk.py \
-  --write-template examples/configs/ifc_bulk_template.json
-python examples/run_ifc_bulk.py --input path/to/config.json
-```
-
-See `examples/configs/README_ifc_bulk.md` for the configuration reference.
-
-Material-specific drivers, IFC inputs, and generated results belong in the
-workspace-level `../studies/` tree rather than in the source repository. Legacy
-implementations and superseded examples are retained in the workspace archive.
+Run `negf-harmonic examples/tan/check_178.json` to check the 1.0.1 fix with
+the original x-direction model, shifted 12 × 12 transverse mesh and 30 device
+layers. In `generated/tan_x_178/tan_x_178_transmission.tsv`, the dimensionless
+transmission at 178.42973127 cm⁻¹ should be about 1.72222220. The input has
+one positive frequency and a zero endpoint. Use it only for this test.
+It cannot locate the maximum of the spectrum or give a thermal conductance.

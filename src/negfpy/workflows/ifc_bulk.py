@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import concurrent.futures
 import contextlib
 import ctypes
@@ -19,6 +18,7 @@ import time
 from dataclasses import replace
 from datetime import datetime, timezone
 from itertools import product
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +51,7 @@ from negfpy.modeling import (
     qe_omega_to_thz,
 )
 from negfpy.modeling.builders import build_material_kspace_params
+from negfpy.modeling.ifc_tools import has_phonopy_images, phonopy_hermitian_part
 from negfpy.modeling.validators import audit_ifc_data
 from negfpy.models import material_kspace_device, material_kspace_lead
 from negfpy.workflows._ifc_audit import ifc_audit_payload
@@ -106,6 +107,24 @@ def _git_dirty(cwd: Path) -> bool | None:
     except Exception:
         return None
     return bool(out.strip())
+
+
+def _source_provenance() -> tuple[Path | None, str | None, bool | None, str | None]:
+    """Identify this package, independently of the directory launching it."""
+
+    checkout = Path(__file__).resolve().parents[3]
+    if not (checkout / ".git").exists() or not (checkout / "pyproject.toml").is_file():
+        checkout = None
+    try:
+        package_version = version("negfpy-harmonic")
+    except PackageNotFoundError:
+        package_version = None
+    return (
+        checkout,
+        None if checkout is None else _git_head_sha(checkout),
+        None if checkout is None else _git_dirty(checkout),
+        package_version,
+    )
 
 
 def _append_manifest_jsonl(path: Path, payload: dict[str, Any]) -> None:
@@ -1068,18 +1087,13 @@ def _unwrap_transport_n1_minimum_image(
         raise ValueError("model.n1_transport_unwrap must be one of: null, auto, minimum_image.")
     info["mode"] = mode_norm
 
-    term_generation = (
-        ifc.metadata.get("term_generation")
-        if isinstance(ifc.metadata, dict)
-        else None
-    )
-    if term_generation == "phonopy_shortest_vectors":
+    if has_phonopy_images(ifc.metadata):
         # The phonopy reader has already distributed every pair over its
         # shortest periodic images, including repeat-one axes. Applying the
         # legacy workflow reconstruction again would remap those terms a
         # second time and change the physical IFC.
         info["reason"] = "already_mapped_by_reader"
-        info["source_term_generation"] = term_generation
+        info["source_term_generation"] = ifc.metadata["term_generation"]
         return ifc, info
 
     nr = ifc.metadata.get("nr") if isinstance(ifc.metadata, dict) else None
@@ -1518,6 +1532,8 @@ def _build_interface_contacts(params):
 
 
 def _drop_nyquist_transverse_terms(params, ifc_metadata: dict[str, Any]):
+    if has_phonopy_images(ifc_metadata):
+        raise ValueError("drop_nyquist_transverse is incompatible with resolved Phonopy images.")
     nr = ifc_metadata.get("nr") if isinstance(ifc_metadata, dict) else None
     if nr is None or len(nr) != 3:
         return params, {"dropped_dy": None, "dropped_dz": None, "n_dropped_fc00": 0, "n_dropped_fc01": 0, "n_dropped_fc10": 0}
@@ -1862,7 +1878,7 @@ def _audit_material_kspace_operator(
 
 
 def _apply_transverse_stability_controls(params, *, ifc_metadata: dict[str, Any], drop_nyquist: bool):
-    """Apply optional Nyquist drop and required Nyquist pair-symmetry stabilization."""
+    """Apply legacy Nyquist controls only to unresolved grids."""
     nyquist_info = {"dropped_dy": None, "dropped_dz": None, "n_dropped_fc00": 0, "n_dropped_fc01": 0, "n_dropped_fc10": 0}
     out = params
     if drop_nyquist:
@@ -1874,8 +1890,7 @@ def _apply_transverse_stability_controls(params, *, ifc_metadata: dict[str, Any]
     # ambiguous Nyquist terms into explicit +/- partners before enforcing
     # conjugate-pair completion.
     out, transverse_split_info = _split_transverse_nyquist_terms(out, ifc_metadata=ifc_metadata)
-    # Always enforce Nyquist +/- pair symmetry for longest-range transverse
-    # terms to keep numerical behavior stable across interfaces.
+    # Both helpers leave reader-resolved shortest images unchanged.
     out, pm_sym_info = _enforce_transverse_pm_symmetry(out, ifc_metadata=ifc_metadata)
     pm_sym_info = dict(pm_sym_info)
     pm_sym_info["transverse_nyquist_split"] = transverse_split_info
@@ -1891,6 +1906,9 @@ def _split_transverse_nyquist_terms(params, ifc_metadata: dict[str, Any] | None 
     across its +/- partner.
     """
 
+    if has_phonopy_images(ifc_metadata):
+        # FC01(R) pairs with FC10(-R), not necessarily with another FC01.
+        return params, {"enabled": False, "reason": "already_mapped_by_reader"}
     nr = ifc_metadata.get("nr") if isinstance(ifc_metadata, dict) else None
     if nr is None or len(nr) != 3:
         return params, {"enabled": False, "reason": "missing_nr_metadata"}
@@ -1979,6 +1997,8 @@ def _enforce_transverse_pm_symmetry(params, ifc_metadata: dict[str, Any] | None 
     force-constant terms are left unchanged.
     """
 
+    if has_phonopy_images(ifc_metadata):
+        return params, {"enabled": False, "reason": "already_mapped_by_reader"}
     nr = ifc_metadata.get("nr") if isinstance(ifc_metadata, dict) else None
     if nr is None or len(nr) != 3:
         return params, {"enabled": False, "reason": "missing_nr_metadata"}
@@ -3322,8 +3342,8 @@ def write_input_template(path: str | Path) -> Path:
 
 
 def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
-    cfg_path = Path(config_path)
-    cfg_dir = cfg_path.parent if cfg_path.parent != Path("") else Path(".")
+    cfg_path = Path(config_path).resolve()
+    cfg_dir = cfg_path.parent
     cfg = _load_json_config(cfg_path)
     run_cfg = dict(cfg.get("run", {}))
     calc_type = str(run_cfg.get("calculation", "transmission")).lower()
@@ -3333,8 +3353,8 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
     run_name = str(run_cfg.get("name", f"{calc_type}_{cfg_path.stem}"))
     run_name_safe = _sanitize_token(run_name)
     output_mode = str(run_cfg.get("output_mode", "flat")).lower()
-    output_dir_flat = Path(run_cfg.get("output_dir", "outputs/bulk_ifc_runs"))
-    studies_root = Path(run_cfg.get("studies_root", "studies"))
+    output_dir_flat = _resolve_path(cfg_dir, run_cfg.get("output_dir", "outputs/bulk_ifc_runs")).resolve()
+    studies_root = _resolve_path(cfg_dir, run_cfg.get("studies_root", "studies")).resolve()
     study_name = _sanitize_token(str(run_cfg.get("study", "bulk_study")))
     material_name = _sanitize_token(str(run_cfg.get("material", "material")))
     timestamped_run_dir = bool(run_cfg.get("timestamped_run_dir", True))
@@ -3374,10 +3394,8 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         t0 = time.perf_counter()
         started = _utc_now_iso()
         cfg_path_abs = cfg_path.resolve()
-        workspace_root = Path.cwd()
+        workspace_root, git_head, git_is_dirty, package_version = _source_provenance()
         cfg_sha256 = _sha256_file(cfg_path_abs)
-        git_head = _git_head_sha(workspace_root)
-        git_is_dirty = _git_dirty(workspace_root)
 
         results = _run_thermal_conductance(cfg, cfg_dir=cfg_dir)
         release_preflight = _harmonic_release_preflight(
@@ -3392,11 +3410,11 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         g_area_arr = None if g_area is None else np.asarray(g_area, dtype=float)
 
         output_dir.mkdir(parents=True, exist_ok=True)
-        if write_input_snapshot:
+        if write_input_snapshot and (output_dir / "input.json").resolve() != cfg_path:
             _save_json(output_dir / "input.json", cfg)
 
         outputs: dict[str, str] = {}
-        data_default = "thermal_conductance.tsv" if output_mode == "study" else f"{run_name}_thermal_conductance.tsv"
+        data_default = "thermal_conductance.tsv" if output_mode == "study" else f"{run_name_safe}_thermal_conductance.tsv"
         data_path = output_dir / run_cfg.get("data_filename", data_default)
         if write_data:
             _save_thermal_conductance_data(
@@ -3409,7 +3427,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             outputs["data"] = str(data_path)
 
         if write_plot:
-            plot_default = "thermal_conductance.png" if output_mode == "study" else f"{run_name}_thermal_conductance.png"
+            plot_default = "thermal_conductance.png" if output_mode == "study" else f"{run_name_safe}_thermal_conductance.png"
             plot_path = output_dir / run_cfg.get("plot_filename", plot_default)
             _plot_thermal_conductance(
                 plot_path,
@@ -3422,7 +3440,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             if g_area_arr is not None:
                 plot_area_path = output_dir / run_cfg.get(
                     "plot_area_filename",
-                    ("thermal_conductance_per_area.png" if output_mode == "study" else f"{run_name}_thermal_conductance_per_area.png"),
+                    ("thermal_conductance_per_area.png" if output_mode == "study" else f"{run_name_safe}_thermal_conductance_per_area.png"),
                 )
                 _plot_thermal_conductance(
                     plot_area_path,
@@ -3453,8 +3471,9 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
                 "release_preflight": release_preflight,
                 "git_head": git_head,
                 "git_dirty": git_is_dirty,
+                "package_version": package_version,
                 "hostname": socket.gethostname(),
-                "workspace": str(workspace_root),
+                "workspace": None if workspace_root is None else str(workspace_root),
             },
         }
         if output_mode == "study":
@@ -3466,10 +3485,10 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
                 "manifest_jsonl": (str(manifest_path.resolve()) if manifest_path is not None else None),
             }
         if write_report:
-            report_default = "thermal_conductance_report.json" if output_mode == "study" else f"{run_name}_thermal_conductance_report.json"
+            report_default = "thermal_conductance_report.json" if output_mode == "study" else f"{run_name_safe}_thermal_conductance_report.json"
             report_path = output_dir / run_cfg.get("report_filename", report_default)
-            _save_json(report_path, report)
             outputs["report"] = str(report_path)
+            _save_json(report_path, report)
         if output_mode == "study" and manifest_path is not None:
             _append_manifest_jsonl(
                 manifest_path,
@@ -3499,7 +3518,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             "Set left_path=center_path=right_path or use ifc.path for identical leads/device."
         )
     ifc_path = center_path
-    reader = str(ifc_cfg.get("reader", "qe"))
+    reader = str(ifc_cfg.get("reader", "qe")).strip().lower()
     enforce_asr = bool(ifc_cfg.get("enforce_asr", False))
     dy_cutoff = ifc_cfg.get("dy_cutoff", None)
     dz_cutoff = ifc_cfg.get("dz_cutoff", None)
@@ -3512,13 +3531,26 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
     started = _utc_now_iso()
     ifc_path = ifc_path.resolve()
     cfg_path_abs = cfg_path.resolve()
-    workspace_root = Path.cwd()
+    workspace_root, git_head, git_is_dirty, package_version = _source_provenance()
     cfg_sha256 = _sha256_file(cfg_path_abs)
     ifc_sha256 = _sha256_file(ifc_path)
-    git_head = _git_head_sha(workspace_root)
-    git_is_dirty = _git_dirty(workspace_root)
 
-    ifc_raw = read_ifc(ifc_path, reader=reader)
+    geometry_keys = ("unitcell_poscar", "supercell_poscar", "poscar_path")
+    descriptor_requested = any(ifc_cfg.get(key) is not None for key in (*geometry_keys, "supercell"))
+    if descriptor_requested and reader != "phonopy":
+        raise ValueError("Explicit POSCAR geometry and supercell repeats require ifc.reader='phonopy'.")
+    source: Any = ifc_path
+    input_files = {"ifc": {"path": str(ifc_path), "sha256": ifc_sha256}}
+    if descriptor_requested:
+        source = {"force_constants_path": ifc_path}
+        for key in geometry_keys:
+            if ifc_cfg.get(key) is not None:
+                geometry_path = _resolve_path(cfg_dir, ifc_cfg[key]).resolve()
+                source[key] = geometry_path
+                input_files[key] = {"path": str(geometry_path), "sha256": _sha256_file(geometry_path)}
+        if ifc_cfg.get("supercell") is not None:
+            source["supercell"] = ifc_cfg["supercell"]
+    ifc_raw = read_ifc(source, reader=reader)
     release_requested = bool(run_cfg.get("release_preflight", False))
     raw_ifc_audit = audit_ifc_data(ifc_raw)
     n_terms_raw = len(ifc_raw.terms)
@@ -3544,6 +3576,15 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
     ifc_filtered, n_terms_removed = _apply_transverse_cutoff(ifc_oriented, dy_cutoff=dy_cutoff, dz_cutoff=dz_cutoff)
     n1_unwrap_mode = mcfg.get("n1_transport_unwrap", "auto")
     ifc_model, n1_unwrap_info = _unwrap_transport_n1_minimum_image(ifc_filtered, mode=n1_unwrap_mode)
+    resolved_images = has_phonopy_images(ifc_model.metadata)
+    enforce_hermitian = bool(mcfg.get("enforce_hermitian_fc00", not release_requested))
+    hermitian_info = None
+    if resolved_images and enforce_hermitian:
+        if release_requested:
+            raise ValueError("model.enforce_hermitian_fc00 must be false in a release run")
+        # Audit the same paired operator used for grouping and frequency bounds.
+        # The source audit above always describes the unmodified input.
+        ifc_model, hermitian_info = phonopy_hermitian_part(ifc_model)
     final_ifc_audit = audit_ifc_data(ifc_model)
     ifc_audit = ifc_audit_payload(
         raw=raw_ifc_audit,
@@ -3565,16 +3606,14 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         onsite_pinning=float(mcfg.get("onsite_pinning", 0.0)),
         principal_layer_size=(None if mcfg.get("principal_layer_size", None) is None else int(mcfg["principal_layer_size"])),
         auto_principal_layer_enlargement=bool(mcfg.get("auto_principal_layer_enlargement", True)),
-        infer_fc01_from_negative_dx=bool(
-            mcfg.get("infer_fc01_from_negative_dx", not release_requested)
-        ),
-        enforce_hermitian_fc00=bool(
-            mcfg.get("enforce_hermitian_fc00", not release_requested)
-        ),
+        infer_fc01_from_negative_dx=bool(mcfg.get("infer_fc01_from_negative_dx", not release_requested)),
+        enforce_hermitian_fc00=enforce_hermitian,
         nyquist_split_half=bool(mcfg.get("nyquist_split_half", False)),
         dtype=str(mcfg.get("dtype", "complex128")),
     )
-    params = build_material_kspace_params(ifc=ifc_model, config=build_cfg)
+    # The Phonopy convention was applied once, before the final IFC audit.
+    grouping_cfg = replace(build_cfg, enforce_hermitian_fc00=False) if resolved_images else build_cfg
+    params = build_material_kspace_params(ifc=ifc_model, config=grouping_cfg)
     params, mass_mode = _apply_mass_mode(params, mcfg.get("mass_mode", "ifc"))
     drop_nyquist = bool(mcfg.get("drop_nyquist_transverse", False))
     if release_requested:
@@ -3673,7 +3712,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    if write_input_snapshot:
+    if write_input_snapshot and (output_dir / "input.json").resolve() != cfg_path:
         _save_json(output_dir / "input.json", cfg)
     outputs: dict[str, str] = {}
     is_study_mode = output_mode == "study"
@@ -3717,7 +3756,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
                         transmission_per_m2 = np.asarray(values, dtype=float) / float(area_m2)
                 except Exception as exc:
                     data_meta["transverse_area_error"] = str(exc)
-        data_default = f"{calc_type}.tsv" if is_study_mode else f"{run_name}_{calc_type}.tsv"
+        data_default = f"{calc_type}.tsv" if is_study_mode else f"{run_name_safe}_{calc_type}.tsv"
         data_path = output_dir / run_cfg.get("data_filename", data_default)
         if write_data:
             val_name = "transmission" if calc_type == "transmission" else "surface_dos"
@@ -3736,7 +3775,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             )
             outputs["data"] = str(data_path)
         if write_plot:
-            plot_default = f"{calc_type}.png" if is_study_mode else f"{run_name}_{calc_type}.png"
+            plot_default = f"{calc_type}.png" if is_study_mode else f"{run_name_safe}_{calc_type}.png"
             plot_path = output_dir / run_cfg.get("plot_filename", plot_default)
             if x_unit == "thz":
                 x = np.asarray(qe_omega_to_thz(omegas), dtype=float)
@@ -3751,7 +3790,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             _plot_spectrum(plot_path, x=x, y=values, xlabel=xlabel, ylabel=ylabel, title=f"{calc_type.capitalize()} ({run_name})")
             outputs["plot"] = str(plot_path)
             if calc_type == "transmission" and write_plot_per_area and transmission_per_m2 is not None:
-                plot_area_default = "transmission_per_area.png" if is_study_mode else f"{run_name}_transmission_per_area.png"
+                plot_area_default = "transmission_per_area.png" if is_study_mode else f"{run_name_safe}_transmission_per_area.png"
                 plot_area_path = output_dir / run_cfg.get("plot_per_area_filename", plot_area_default)
                 _plot_spectrum(
                     plot_area_path,
@@ -3763,7 +3802,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
                 )
                 outputs["plot_per_area"] = str(plot_area_path)
 
-        eta_default = f"{calc_type}_eta_diag.json" if is_study_mode else f"{run_name}_{calc_type}_eta_diag.json"
+        eta_default = f"{calc_type}_eta_diag.json" if is_study_mode else f"{run_name_safe}_{calc_type}_eta_diag.json"
         eta_diag_path = output_dir / run_cfg.get("eta_diag_filename", eta_default)
         _save_json(
             eta_diag_path,
@@ -3784,7 +3823,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         c1 = np.asarray(results["c1_j_per_s"], dtype=float)
         c2 = np.asarray(results["c2_j2_per_s"], dtype=float)
 
-        data_default = "fcs.tsv" if is_study_mode else f"{run_name}_fcs.tsv"
+        data_default = "fcs.tsv" if is_study_mode else f"{run_name_safe}_fcs.tsv"
         data_path = output_dir / run_cfg.get("data_filename", data_default)
         if write_data:
             with data_path.open("w", encoding="utf-8") as fh:
@@ -3799,7 +3838,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             outputs["data"] = str(data_path)
 
         if write_plot:
-            plot_default = "fcs.png" if is_study_mode else f"{run_name}_fcs.png"
+            plot_default = "fcs.png" if is_study_mode else f"{run_name_safe}_fcs.png"
             plot_path = output_dir / run_cfg.get("plot_filename", plot_default)
             _plot_curve_with_band(
                 plot_path,
@@ -3812,7 +3851,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             )
             outputs["plot"] = str(plot_path)
 
-        moments_default = "fcs_moments.npz" if is_study_mode else f"{run_name}_fcs_moments.npz"
+        moments_default = "fcs_moments.npz" if is_study_mode else f"{run_name_safe}_fcs_moments.npz"
         moments_path = output_dir / run_cfg.get("moments_filename", moments_default)
         np.savez(
             moments_path,
@@ -3825,7 +3864,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         )
         outputs["moments"] = str(moments_path)
 
-        diag_default = "fcs_diag.json" if is_study_mode else f"{run_name}_fcs_diag.json"
+        diag_default = "fcs_diag.json" if is_study_mode else f"{run_name_safe}_fcs_diag.json"
         diag_path = output_dir / run_cfg.get("diag_filename", diag_default)
         _save_json(
             diag_path,
@@ -3844,13 +3883,13 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         kx = np.asarray(results["kx"], dtype=float)
         bands_qe = np.asarray(results["bands_qe"], dtype=float)
         bands_cm1 = np.asarray(results["bands_cm1"], dtype=float)
-        data_default = f"{calc_type}.tsv" if is_study_mode else f"{run_name}_{calc_type}.tsv"
+        data_default = f"{calc_type}.tsv" if is_study_mode else f"{run_name_safe}_{calc_type}.tsv"
         data_path = output_dir / run_cfg.get("data_filename", data_default)
         if write_data:
             _save_dispersion_data(data_path, kx=kx, bands_qe=bands_qe, bands_cm1=bands_cm1)
             outputs["data"] = str(data_path)
         if write_plot:
-            plot_default = f"{calc_type}.png" if is_study_mode else f"{run_name}_{calc_type}.png"
+            plot_default = f"{calc_type}.png" if is_study_mode else f"{run_name_safe}_{calc_type}.png"
             plot_path = output_dir / run_cfg.get("plot_filename", plot_default)
             _plot_dispersion(plot_path, kx=kx, bands_cm1=bands_cm1, title=f"Dispersion ({run_name})")
             outputs["plot"] = str(plot_path)
@@ -3872,6 +3911,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         "ifc": {
             "path": str(ifc_path),
             "sha256": ifc_sha256,
+            "input_files": input_files,
             "reader": reader,
             "enforce_asr": enforce_asr,
             "asr_residual_max": asr_residual_max,
@@ -3888,6 +3928,7 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             "metadata": dict(ifc_model.metadata),
             "audit": ifc_audit,
             "operator_audit": operator_audit,
+            "phonopy_hermitian_correction": hermitian_info,
             "correction": {
                 "name": "translational_asr_on_self_term",
                 "requested": bool(enforce_asr),
@@ -3905,12 +3946,16 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
             "infer_fc01_from_negative_dx": bool(build_cfg.infer_fc01_from_negative_dx),
             "enforce_hermitian_fc00": bool(build_cfg.enforce_hermitian_fc00),
             "nyquist_split_half": bool(build_cfg.nyquist_split_half),
+            "skipped_signed_grid_controls": [
+                key for key in ("infer_fc01_from_negative_dx", "nyquist_split_half")
+                if resolved_images and getattr(build_cfg, key)
+            ],
             "mass_mode": mass_mode,
             "drop_nyquist_transverse": bool(drop_nyquist),
             "n1_transport_unwrap": n1_unwrap_mode,
             "n1_transport_unwrap_info": n1_unwrap_info,
             "nyquist_filter": nyquist_info,
-            "enforce_transverse_pm_symmetry": not release_requested,
+            "enforce_transverse_pm_symmetry": bool(pm_sym_info["enabled"]),
             "pm_symmetry": pm_sym_info,
             "onsite_pinning": float(build_cfg.onsite_pinning),
             "thickness_angstrom": thickness_angstrom,
@@ -3935,9 +3980,10 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         "provenance": {
             "config_sha256": cfg_sha256,
             "release_preflight": release_preflight,
-            "workspace": str(workspace_root.resolve()),
+            "workspace": None if workspace_root is None else str(workspace_root),
             "git_head": git_head,
             "git_dirty": git_is_dirty,
+            "package_version": package_version,
             "hostname": socket.gethostname(),
         },
         "outputs": outputs,
@@ -3952,10 +3998,10 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         }
 
     if write_report:
-        report_default = f"{calc_type}_report.json" if is_study_mode else f"{run_name}_{calc_type}_report.json"
+        report_default = f"{calc_type}_report.json" if is_study_mode else f"{run_name_safe}_{calc_type}_report.json"
         report_path = output_dir / run_cfg.get("report_filename", report_default)
-        _save_json(report_path, report)
         report["outputs"]["report"] = str(report_path)
+        _save_json(report_path, report)
     if output_mode == "study" and manifest_path is not None:
         manifest_row = {
             "timestamp_utc": finished,
@@ -3971,23 +4017,3 @@ def run_ifc_bulk(config_path: str | Path) -> dict[str, Any]:
         }
         _append_manifest_jsonl(manifest_path, manifest_row)
     return report
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=None, help="Path to JSON run configuration.")
-    parser.add_argument("--write-template", type=Path, default=None, help="Write template config and exit.")
-    args = parser.parse_args()
-
-    if args.write_template is not None:
-        out = write_input_template(args.write_template)
-        print(f"Wrote template: {out}")
-        return
-    if args.input is None:
-        raise ValueError("Provide --input <config.json> or --write-template <path>.")
-
-    report = run_ifc_bulk(args.input)
-    print(f"Run complete: {report['run']['name']}")
-    print(f"calculation={report['run']['calculation']}")
-    print(f"runtime_seconds={report['run']['runtime_seconds']:.3f}")
-    print(f"outputs={report['outputs']}")

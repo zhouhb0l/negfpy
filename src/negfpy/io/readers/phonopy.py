@@ -219,8 +219,20 @@ def _parse_poscar(path: Path) -> dict[str, Any]:
     if len(lines) < 8:
         raise ValueError(f"POSCAR seems too short: '{path}'")
 
-    scale = float(lines[1].split()[0])
-    lv = np.asarray([[float(x) for x in lines[2 + i].split()[:3]] for i in range(3)], dtype=float) * scale
+    scale_tokens = lines[1].split()
+    if len(scale_tokens) != 1:
+        raise ValueError("POSCAR requires one scalar lattice scale factor.")
+    scale = float(scale_tokens[0])
+    lattice = np.asarray([[float(x) for x in lines[2 + i].split()[:3]] for i in range(3)], dtype=float)
+    if lattice.shape != (3, 3) or not np.all(np.isfinite(lattice)):
+        raise ValueError("POSCAR lattice must contain three finite lattice vectors.")
+    volume = float(abs(np.linalg.det(lattice)))
+    if not np.isfinite(scale) or scale == 0 or volume == 0:
+        raise ValueError("POSCAR scale must be finite and nonzero, and lattice nonsingular.")
+    # A negative VASP scale specifies the desired cell volume.
+    if scale < 0:
+        scale = (abs(scale) / volume) ** (1.0 / 3.0)
+    lv = lattice * scale
 
     # VASP5 format has species names line before counts.
     line5 = lines[5].split()
@@ -233,6 +245,8 @@ def _parse_poscar(path: Path) -> dict[str, Any]:
         counts = [int(x) for x in lines[5].split()]
         symbols = [f"X{j + 1}" for j in range(len(counts))]
         i = 6
+    if len(symbols) != len(counts) or any(count < 0 for count in counts) or not sum(counts):
+        raise ValueError("POSCAR species names and nonnegative atom counts must agree.")
 
     if i < len(lines) and lines[i].strip().lower().startswith("s"):
         i += 1
@@ -252,10 +266,12 @@ def _parse_poscar(path: Path) -> dict[str, Any]:
             raise ValueError(f"Invalid POSCAR coordinate line: '{lines[i + j]}'")
         coords.append([float(toks[0]), float(toks[1]), float(toks[2])])
     coords_arr = np.asarray(coords, dtype=float)
+    if not np.all(np.isfinite(coords_arr)):
+        raise ValueError("POSCAR atom coordinates must be finite.")
 
     if coord_mode.startswith("c") or coord_mode.startswith("k"):
         inv_lv = np.linalg.inv(lv)
-        coords_arr = coords_arr @ inv_lv
+        coords_arr = (coords_arr * scale) @ inv_lv
     elif not coord_mode.startswith("d"):
         raise ValueError(f"Unsupported POSCAR coordinate mode '{lines[i - 1].strip()}'.")
     coords_arr = np.mod(coords_arr, 1.0)
@@ -365,16 +381,103 @@ def _infer_poscar_path(fc_path: Path) -> Path:
     )
 
 
+def _validate_supercell_repeats(value: Any) -> tuple[int, int, int]:
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise ValueError("supercell must contain three positive integer repeats.")
+    repeats = []
+    for repeat in value:
+        if isinstance(repeat, (bool, str)):
+            raise ValueError("supercell must contain three positive integer repeats.")
+        try:
+            valid = np.isfinite(repeat) and int(repeat) == repeat and repeat > 0
+        except (TypeError, ValueError, OverflowError):
+            valid = False
+        if not valid:
+            raise ValueError("supercell must contain three positive integer repeats.")
+        repeats.append(int(repeat))
+    return tuple(repeats)
+
+
+def _validate_unitcell_geometry(
+    unitcell: dict[str, Any],
+    supercell: dict[str, Any],
+    repeats: tuple[int, int, int] | None,
+) -> tuple[int, int, int]:
+    """Check an explicitly supplied diagonal supercell without changing it."""
+
+    unit_lattice = np.asarray(unitcell["lattice_vectors"], dtype=float)
+    super_lattice = np.asarray(supercell["lattice_vectors"], dtype=float)
+    if not np.all(np.isfinite(unit_lattice)) or not np.all(np.isfinite(super_lattice)):
+        raise ValueError("Unit-cell and supercell POSCAR lattices must be finite.")
+    try:
+        transform = super_lattice @ np.linalg.inv(unit_lattice)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Unit-cell POSCAR lattice must be nonsingular.") from exc
+    rounded = np.rint(transform)
+    if (
+        not np.allclose(transform, rounded, rtol=0.0, atol=1e-6)
+        or not np.array_equal(rounded, np.diag(np.diag(rounded)))
+        or np.any(np.diag(rounded) <= 0)
+    ):
+        raise ValueError(
+            "Supercell POSCAR must be a positive diagonal integer expansion "
+            "of the unit-cell POSCAR in the same lattice basis."
+        )
+    inferred = tuple(int(v) for v in np.diag(rounded))
+    if repeats is not None and repeats != inferred:
+        raise ValueError("supercell repeats disagree with the supplied POSCAR lattices.")
+
+    unit_positions = np.asarray(unitcell["atom_positions"], dtype=float)
+    super_positions = np.asarray(supercell["atom_positions"], dtype=float)
+    unit_symbols = tuple(unitcell["atom_symbols"])
+    super_symbols = tuple(supercell["atom_symbols"])
+    n_images = int(np.prod(inferred))
+    if len(super_symbols) != len(unit_symbols) * n_images:
+        raise ValueError("Unit-cell and supercell POSCAR atom counts are inconsistent.")
+    if not np.all(np.isfinite(unit_positions)) or not np.all(np.isfinite(super_positions)):
+        raise ValueError("Unit-cell and supercell POSCAR coordinates must be finite.")
+
+    counts = np.zeros((len(unit_symbols), n_images), dtype=int)
+    nvec = np.asarray(inferred, dtype=int)
+    scaled_positions = super_positions * nvec
+    for position, symbol in zip(scaled_positions, super_symbols):
+        delta = position[None, :] - unit_positions
+        offsets = np.rint(delta).astype(int)
+        residual = delta - offsets
+        matches = [
+            i for i, unit_symbol in enumerate(unit_symbols)
+            if symbol == unit_symbol and np.max(np.abs(residual[i])) < 5e-5
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                "Supercell POSCAR species/coordinates do not match the unit-cell "
+                "POSCAR with a shared origin."
+            )
+        basis = matches[0]
+        image = np.mod(offsets[basis], nvec)
+        image_index = int(np.ravel_multi_index(tuple(image), inferred))
+        counts[basis, image_index] += 1
+    if not np.all(counts == 1):
+        raise ValueError("Supercell POSCAR has missing or duplicate unit-cell images.")
+    return inferred
+
+
 def _build_ifc_from_phonopy_force_constants(
     force_constants_path: Path,
     poscar_path: Path | None = None,
     *,
     supercell: tuple[int, int, int] | None = None,
+    unitcell_poscar_path: Path | None = None,
 ) -> IFCData:
     fc_path = force_constants_path.resolve()
     pos_path = (_infer_poscar_path(fc_path) if poscar_path is None else Path(poscar_path).resolve())
 
     pos = _parse_poscar(pos_path)
+    if supercell is not None:
+        supercell = _validate_supercell_repeats(supercell)
+    unit_path = None if unitcell_poscar_path is None else Path(unitcell_poscar_path).resolve()
+    if unit_path is not None:
+        supercell = _validate_unitcell_geometry(_parse_poscar(unit_path), pos, supercell)
     frac = np.asarray(pos["atom_positions"], dtype=float)
     symbols_super = tuple(pos["atom_symbols"])
     nat_super = int(len(symbols_super))
@@ -490,6 +593,8 @@ def _build_ifc_from_phonopy_force_constants(
             "source_format": "phonopy_force_constants",
             "force_constants_path": str(fc_path),
             "poscar_path": str(pos_path),
+            "unitcell_poscar_path": None if unit_path is None else str(unit_path),
+            "unitcell_geometry_validated": unit_path is not None,
             "nat_supercell": nat_super,
             "nat_primitive_inferred": nat_prim,
             "nr": (n1, n2, n3),
@@ -514,6 +619,29 @@ def _build_ifc_from_phonopy_force_constants(
     return ifc
 
 
+def _read_force_constants_descriptor(source: dict[str, Any], base_dir: Path) -> IFCData:
+    def resolve(value: Any) -> Path | None:
+        if value is None:
+            return None
+        path = Path(value)
+        return path if path.is_absolute() else base_dir / path
+
+    force_constants = resolve(source.get("force_constants_path", source.get("path")))
+    if force_constants is None:
+        raise ValueError("Phonopy source requires force_constants_path/path.")
+    poscar = resolve(source.get("supercell_poscar", source.get("poscar_path")))
+    unitcell = resolve(source.get("unitcell_poscar"))
+    if unitcell is not None and poscar is None:
+        raise ValueError("unitcell_poscar requires an explicit supercell_poscar.")
+    repeats = source.get("supercell")
+    return _build_ifc_from_phonopy_force_constants(
+        force_constants_path=force_constants,
+        poscar_path=poscar,
+        supercell=None if repeats is None else _validate_supercell_repeats(repeats),
+        unitcell_poscar_path=unitcell,
+    )
+
+
 def read_phonopy_ifc(source: Any) -> IFCData:
     """Parse phonopy IFC input into IFCData.
 
@@ -523,8 +651,13 @@ def read_phonopy_ifc(source: Any) -> IFCData:
     - ``FORCE_CONSTANTS`` text file path with sibling ``SPOSCAR`` or ``POSCAR``.
     - ``dict`` with keys:
       - ``force_constants_path`` (required for raw mode),
-      - ``poscar_path`` (optional),
+      - ``supercell_poscar`` (optional; ``poscar_path`` is an alias),
+      - ``unitcell_poscar`` (optional; validates the diagonal supercell),
       - ``supercell`` (optional, 3-int repeats).
+
+    Descriptor JSON paths are relative to that JSON file. Dict paths are
+    relative to the working directory. Explicit cell files must share an
+    origin and lattice basis; general non-diagonal supercells are unsupported.
     """
 
     if isinstance(source, (str, Path)):
@@ -533,29 +666,7 @@ def read_phonopy_ifc(source: Any) -> IFCData:
             payload = _load_source_payload(p)
             if not ("terms" in payload and "masses" in payload):
                 if "force_constants_path" in payload or "path" in payload:
-                    fc_raw = payload.get("force_constants_path", payload.get("path"))
-                    poscar_raw = payload.get("poscar_path", None)
-                    if fc_raw is None:
-                        raise ValueError("Phonopy JSON source missing force_constants_path/path.")
-                    fc_path = Path(fc_raw)
-                    if not fc_path.is_absolute():
-                        fc_path = (p.parent / fc_path).resolve()
-                    poscar_path = None
-                    if poscar_raw is not None:
-                        poscar_path = Path(poscar_raw)
-                        if not poscar_path.is_absolute():
-                            poscar_path = (p.parent / poscar_path).resolve()
-                    supercell_raw = payload.get("supercell", None)
-                    supercell = None
-                    if supercell_raw is not None:
-                        if not isinstance(supercell_raw, (list, tuple)) or len(supercell_raw) != 3:
-                            raise ValueError("source['supercell'] must be a 3-element sequence when provided.")
-                        supercell = (int(supercell_raw[0]), int(supercell_raw[1]), int(supercell_raw[2]))
-                    return _build_ifc_from_phonopy_force_constants(
-                        force_constants_path=fc_path,
-                        poscar_path=poscar_path,
-                        supercell=supercell,
-                    )
+                    return _read_force_constants_descriptor(payload, p.resolve().parent)
                 raise ValueError(
                     "Unsupported phonopy JSON payload. Expected normalized IFC "
                     "keys ('masses','terms') or force_constants_path/path."
@@ -566,19 +677,7 @@ def read_phonopy_ifc(source: Any) -> IFCData:
         if "terms" in source and "masses" in source:
             payload = source
         elif "force_constants_path" in source or "path" in source:
-            fc_path = Path(source.get("force_constants_path", source.get("path")))
-            poscar_path = source.get("poscar_path", None)
-            supercell_raw = source.get("supercell", None)
-            supercell = None
-            if supercell_raw is not None:
-                if not isinstance(supercell_raw, (list, tuple)) or len(supercell_raw) != 3:
-                    raise ValueError("source['supercell'] must be a 3-element sequence when provided.")
-                supercell = (int(supercell_raw[0]), int(supercell_raw[1]), int(supercell_raw[2]))
-            return _build_ifc_from_phonopy_force_constants(
-                force_constants_path=fc_path,
-                poscar_path=(None if poscar_path is None else Path(poscar_path)),
-                supercell=supercell,
-            )
+            return _read_force_constants_descriptor(source, Path.cwd())
         else:
             raise ValueError(
                 "Unsupported phonopy source dict. Expected normalized IFC payload "

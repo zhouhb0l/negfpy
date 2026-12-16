@@ -149,15 +149,10 @@ def test_global_eta_requires_complete_q_grid_by_default(monkeypatch) -> None:
     assert info["release_safe"] is False
 
 
-def test_generic_templates_enable_release_safe_controls() -> None:
+def test_generated_template_enables_release_safe_controls(tmp_path: Path) -> None:
     generated = ifc_bulk._default_template()
-    committed_path = (
-        Path(__file__).parents[1]
-        / "examples"
-        / "configs"
-        / "ifc_bulk_template.json"
-    )
-    committed = json.loads(committed_path.read_text(encoding="utf-8"))
+    template_path = ifc_bulk.write_input_template(tmp_path / "input.json")
+    committed = json.loads(template_path.read_text(encoding="utf-8"))
 
     for template in (generated, committed):
         assert template["run"]["release_preflight"] is True

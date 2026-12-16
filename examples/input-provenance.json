@@ -1,0 +1,83 @@
+{
+  "schema": "negf-harmonic.example-input-provenance.v1",
+  "purpose": "Compact examples for checking installation, file ingestion and standard outputs. Coarse grids do not establish physical or numerical convergence.",
+  "source_code": "Existing NEGFPy phonopy reader and harmonic IFC workflow; no solver was created for these examples.",
+  "graphene_source_archive_sha256": "7eb40c3c31c314228a6fd654dc266c444972062cad2b0ac80ab0a84c0234b10e",
+  "inputs": [
+    {
+      "path": "examples/tan/FORCE_CONSTANTS",
+      "bytes": 3396617,
+      "sha256": "1e2d4aa9a1c01e6fd167b2047055ff26ded55e57074e0cdb65ba2137ead5aa38",
+      "source": "retained TaN material study/FORCE_CONSTANTS",
+      "source_sha256": "1e2d4aa9a1c01e6fd167b2047055ff26ded55e57074e0cdb65ba2137ead5aa38",
+      "method": "byte-identical copy"
+    },
+    {
+      "path": "examples/tan/SPOSCAR",
+      "bytes": 8062,
+      "sha256": "e20fd5dc6beee8619e9bc77a1a98f7a4ccda2a831d15be163609f04d3e854c86",
+      "source": "retained TaN material study/POSCAR (128-atom supercell)",
+      "source_sha256": "e20fd5dc6beee8619e9bc77a1a98f7a4ccda2a831d15be163609f04d3e854c86",
+      "method": "byte-identical copy"
+    },
+    {
+      "path": "examples/graphene/FORCE_CONSTANTS",
+      "bytes": 3396617,
+      "sha256": "98de33b907fbffd143ce33eeffd2d3a8a08c840ee849ffe17bd0807eede37068",
+      "source": "supplied Graphene-881/FORCE_CONSTANTS",
+      "source_sha256": "98de33b907fbffd143ce33eeffd2d3a8a08c840ee849ffe17bd0807eede37068",
+      "method": "byte-identical copy"
+    },
+    {
+      "path": "examples/graphene/POSCAR",
+      "bytes": 192,
+      "sha256": "d1a532c79038b4e20e13ca0fa555ad0cd44b70eb4556486287d4a7800b389dcc",
+      "source": "supplied Graphene-881/POSCAR",
+      "source_sha256": "d1a532c79038b4e20e13ca0fa555ad0cd44b70eb4556486287d4a7800b389dcc",
+      "method": "byte-identical copy"
+    },
+    {
+      "path": "examples/graphene/SPOSCAR",
+      "bytes": 8054,
+      "sha256": "293d04eafa534d59c9347e1aedd5b7f1269b75b2899a00fe95c71e7eebad9af3",
+      "source": "supplied Graphene-881/SPOSCAR",
+      "source_sha256": "293d04eafa534d59c9347e1aedd5b7f1269b75b2899a00fe95c71e7eebad9af3",
+      "method": "byte-identical copy"
+    },
+    {
+      "path": "examples/tan/POSCAR",
+      "bytes": 357,
+      "sha256": "f83fa5ff88d31da32d8685d32988e23594a1c89f850381f8f1c45c81301967d9",
+      "source": "examples/tan/SPOSCAR",
+      "source_sha256": "e20fd5dc6beee8619e9bc77a1a98f7a4ccda2a831d15be163609f04d3e854c86",
+      "method": "Derived using declared 4x4x4 repeats: divide each supercell lattice row by 4; multiply fractional coordinates by 4 and select each species atom in the home cell. This is geometry bookkeeping, without any calculation of forces or force constants.",
+      "original_separate_unitcell_provided": false
+    }
+  ],
+  "units": {
+    "force_constants": "eV/angstrom^2 (phonopy text FORCE_CONSTANTS)",
+    "structure_lattice": "angstrom",
+    "frequency_grid": "cm^-1"
+  },
+  "supplied_ifcs_unchanged": true,
+  "new_force_or_ifc_calculations": false,
+  "configurations": [
+    {
+      "path": "examples/tan/input.json",
+      "bytes": 1770,
+      "sha256": "569bb5674ef90848ddc5e49ec889891b297ba17913d9d531d4c071dc37ee4616"
+    },
+    {
+      "path": "examples/graphene/input.json",
+      "bytes": 1784,
+      "sha256": "3a663e36b4e194ca18095cfe8140fe0f23609a8ceeff2a5eb3a522715fb6ba7a"
+    },
+    {
+      "path": "examples/tan/check_178.json",
+      "bytes": 1561,
+      "sha256": "c7c5fda0be1e7db5bd49bee613528c32aa0f74413c4fa01ba65db807785f3aa6",
+      "source": "studies/TaN/TaN/runs/20260225_113114Z_tan_transmission_x/input.json",
+      "method": "Retain the archived model, mesh and solver controls. Use the included example geometry and a bounded grid with one positive frequency."
+    }
+  ]
+}

@@ -1,100 +1,135 @@
-# NEGFPy
+# NEGFPy Harmonic
 
-NEGFPy provides harmonic open-device phonon NEGF, periodic-crystal phonons and
-intrinsic three-phonon SMRTA transport, and research cubic anharmonic NEGF.
-The current version is **2.0.0.dev0**, being prepared for a future release.
+NEGFPy Harmonic 1.0.1 calculates coherent harmonic phonon transport through a
+device connected to two semi-infinite periodic leads. A run needs one JSON
+configuration and the force-constant and crystal-geometry files named in it.
 
-The source checkout contains reusable library code, tests, documentation and
-portable examples. Material files, run outputs and historical experiments live
-outside the package. Raw IFCs are not silently corrected or replaced.
+The command reads the inputs, builds the transport model and writes numerical
+results, plots and a JSON report. No material-specific Python driver is needed.
 
-## Installation
+**Upgrading from 1.0.0** — Recompute Phonopy spectra and derived conductance
+if your calculation used the affected image processing. See the
+[model conventions](docs/user-guide.md#model) and [changelog](CHANGELOG.md).
+The harmonic distribution uses the `negfpy` import name. Install it in a
+separate environment from other distributions that provide this name.
 
-Python 3.11 or newer is required. Local preparation checks use Python 3.12.
+## Install
+
+Use Python 3.11 or newer:
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install .
 ```
 
-The optional historical silicon oracle environment pins phono3py 4.4.0:
+On Windows, activate with `.venv\Scripts\activate` instead. NumPy, SciPy and
+Matplotlib are the runtime dependencies.
+
+The supplied examples were checked with Python 3.12.8. Exact runtime versions
+are recorded in [requirements-tested.txt](requirements-tested.txt); use
+`python -m pip install -c requirements-tested.txt .` to select those versions.
+
+## Run
 
 ```bash
-python -m pip install '.[material-oracle]'
+negf-harmonic input.json
 ```
 
-## Workflows
+The equivalent module command is `python -m negfpy input.json`.
+`negf-harmonic --input input.json` is also accepted. All relative input and
+output paths are resolved from the JSON file's directory.
 
-- **Harmonic open-device NEGF:** device and contact Green functions,
-  transmission and heat currents through the established modeling/workflow APIs.
-- **Periodic bulk phonons and SMRTA:** FC2 bands, DOS and group velocities;
-  explicit FC3 rates, lifetimes and intrinsic three-phonon conductivity through
-  `negfpy.bulk`. See the [bulk guide](docs/bulk_rta.md) and
-  [silicon example](examples/bulk_rta_silicon.py).
-- **Research anharmonic device NEGF:** independent native retarded,
-  statistical and spectral channels, four-term Born maps, bounded SCBA and
-  checkpoint continuation. The fitted complete-energy path has a consolidated
-  [Python API](src/negfpy/anharmonic/complete_energy.py),
-  [portable example](examples/complete_energy_scba.py) and
-  [usage guide](docs/complete_energy_scba.md).
-
-A safe FC2-only bulk starting point is:
-
-```python
-import negfpy.bulk as bulk
-
-problem = bulk.BulkHarmonicProblem.from_phono3py(
-    "phono3py_disp.yaml", "fc2.hdf5",
-)
-spectrum = problem.compute_uniform_mesh_phonons((11, 11, 11))
-dos = bulk.compute_phonon_dos(spectrum, sigma_thz=0.1)
-```
-
-Heavy FC3 operations and full SCBA require explicit inputs and resource bounds;
-importing the library or portable example does not launch a calculation.
-
-## Model and result scope
-
-FC3 already defines a cubic Taylor energy; SCBA does not require fitting.
-The complete-center-energy fit is an explicit compact boundary-model choice
-for the available bulk IFCs. Selecting whole energies before differentiation
-retains their required endpoint derivatives. It does not uniquely reconstruct
-an interface from bulk IFCs.
-
-The preserved fitted-model study reached the original six SCBA convergence
-screens on its 4-q/601-frequency grid with unchanged physical guards. Its bulk
-IFC fit error is about **2.14147%** in the reported Cartesian Frobenius metric.
-This is evidence for that model and grid, not validated physical-interface,
-production-IFC, transport or mesh accuracy. Actual IFC reference calculations
-and fitted-model results remain distinct. See the guide for definitions.
-
-Bulk SMRTA and open-device interacting transport remain separate methods.
-Bulk lifetimes are not substituted for a conserving open-device self-energy.
-
-## Converged results for presentations
-
-The [converged SCBA result bundle](docs/research-results/converged-20261028/README.md)
-provides small PNG/SVG figures, CSV tables and precise scalar provenance for
-the successful fitted-model calculation, fresh-zero reproduction, frequency
-studies and converged 1×2/1×4 directional controls. It includes the original
-six-screen convergence outcomes and keeps model/grid convergence separate from physical
-interface and full q-mesh accuracy. Large run data and environments stay
-outside the repository.
-
-## Development and release preparation
+Two supplied examples exercise the same command with TaN and graphene inputs:
 
 ```bash
-python -m pip install '.[test]'
-python -m pytest
+negf-harmonic examples/tan/input.json
+negf-harmonic examples/graphene/input.json
 ```
 
-The test suite includes expensive optional cases; read their resource markers
-before selecting broad scientific runs. Maintainer utilities remain in
-`scripts/`; dated multi-q HPC launchers were removed from the active tree and
-are preserved in Git history and workspace recovery archives. The installed
-package does not depend on those launchers.
+These small meshes and frequency grids demonstrate ordinary use. They do not
+establish material or transport convergence. See
+[the example input provenance](examples/input-provenance.json).
 
-The [platform guide](PROJECT_NOTES.md),
-[workspace layout](docs/development/workspace_layout.md),
-[release preparation note](docs/development/release_preparation.md) and
-[changelog](CHANGELOG.md) describe the boundaries and remaining release work.
-No new software release is published by this consolidation.
+## Inputs
+
+For Phonopy inputs, place a full text `FORCE_CONSTANTS`, the unit-cell `POSCAR`
+and the supercell `SPOSCAR` alongside the JSON, or give their paths in it:
+
+```json
+{
+  "run": {
+    "name": "material",
+    "calculation": "transmission",
+    "output_dir": "generated",
+    "write_plot": true
+  },
+  "ifc": {
+    "reader": "phonopy",
+    "path": "FORCE_CONSTANTS",
+    "unitcell_poscar": "POSCAR",
+    "supercell_poscar": "SPOSCAR",
+    "enforce_asr": false
+  },
+  "model": {
+    "transport_direction": 1,
+    "n_layers": 3,
+    "principal_layer_size": null,
+    "auto_principal_layer_enlargement": true
+  },
+  "kmesh": {"dimension": 2, "mode": "shifted", "nk": 2},
+  "omega": {
+    "min": 0.0,
+    "fmax_cm1": 650.0,
+    "n_points": 17,
+    "auto_max": false
+  },
+  "solver": {
+    "surface_gf_method": "generalized_eigen_svd",
+    "eta_scheme": "fixed",
+    "eta_fixed": 0.00001,
+    "min_success_fraction": 1.0
+  }
+}
+```
+
+Choose the frequency range, sampling and device length for the material.
+The Phonopy reader uses the existing force-constant mapping and does not
+require the Phonopy Python package. Quantum ESPRESSO `q2r` `.fc` files are also
+supported with `"reader": "qe"` and `"path": "material.fc"`.
+
+## Results and capabilities
+
+| Calculation | Main results |
+| --- | --- |
+| `transmission` | Frequency-resolved dimensionless transmission; optional transmission per area |
+| `dos` | Lead surface density of states |
+| `dispersion` | Lead phonon bands along the transport direction at a selected transverse wave vector |
+| `thermal_conductance` | Landauer conductance versus temperature from an existing transmission table |
+| `fcs` | Harmonic heat-current moments and their uncertainty, or conductance inferred from a temperature bias |
+
+For a transmission run named `material`, the standard files are:
+
+- `material_transmission.tsv`: frequency columns in internal units, THz and
+  cm⁻¹, transmission and numerical diagnostics.
+- `material_transmission.png`: the spectrum; an additional per-area plot is
+  written when the geometry defines the normalization.
+- `material_transmission_eta_diag.json`: broadening and wave-vector diagnostics.
+- `material_transmission_report.json`: resolved inputs, model size, checks,
+  timing, source/input provenance and output locations.
+- `input.json`: the configuration used for the run.
+
+See the [user guide](docs/user-guide.md) for settings, units, geometry limits
+and the output reference.
+
+## Scope
+
+The JSON runner uses the same periodic material for both leads and the device.
+It supports diagonal supercells with consistent unit-cell/supercell geometry.
+Transport is harmonic, coherent and elastic. Phonon–phonon scattering and
+anharmonic self-energies are outside this package.
+
+Force constants are preserved as supplied. Optional acoustic-sum-rule
+correction must be requested explicitly and is recorded in the report.
+Numerical completion checks do not establish IFC quality or physical
+convergence; refine the model and sampling for quantitative applications.

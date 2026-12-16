@@ -1,46 +1,34 @@
 # Changelog
 
-## Unreleased — 2.0.0.dev0 preparation
+## 1.0.1
 
-- Propagate explicit contact allocation budgets through the spectrum constructor,
-  fixing refined-grid admission while keeping the default and physical checks.
-- Allow explicitly requested contact allocation budgets up to 4 GiB for finer
-  q/frequency grids, retaining the 64 MiB default and all contact equations and
-  physical checks.
-- Expose the existing fitted complete-energy, native R/C/D SCBA, bounded
-  Anderson, proposal-feasibility and checkpoint implementations through
-  `negfpy.anharmonic.complete_energy`.
-- Add a portable caller-input example and document model, boundary and
-  convergence assumptions. The fitted model remains a research surrogate.
-- Remove 23 dated experimental launch scripts and their 24 driver-only tests
-  from the active checkout. Their exact sources remain in Git history and
-  external recovery snapshots. Reusable solver and model modules are retained.
-- Align the Python minimum with the checkpoint code's Python 3.11
-  `hashlib.file_digest` API. Default test discovery is limited to `tests/`;
-  historical report checks can still be invoked explicitly.
+This patch fixes an error in the construction of harmonic transport models
+from Phonopy force constants. Recompute affected spectra and any conductance
+or heat-current results derived from them. There is no universal scale factor.
 
-This is source consolidation for a future release. It changes no solver
-physics, physical guards or convergence thresholds, and does not publish or
-certify a new software release or physical transport result.
+- Preserve shortest-image weights through principal-layer grouping and
+  transverse Fourier summation. Skip redundant Nyquist splitting and inference.
+- For these inputs, `enforce_hermitian_fc00: true` now pairs opposite translations
+  across the full dynamical matrix. Set it to `false` to preserve raw coefficients.
+  The run report records the correction and the original IFC audit separately.
+- At 178.42973127 cm⁻¹, the TaN x-direction regression with a shifted 12 × 12
+  mesh gives T ≈ 1.72222220, consistent with 248 forward modes across 144
+  wave vectors. Version 1.0.0 gave 1.23610569 at this frequency.
+- The Green-function solver, broadening defaults, conductance integral and
+  strict preflight thresholds are unchanged.
 
-## 1.0.0 — 2026-08-02
+Install the wheel in a separate Python 3.11+ environment with
+`python -m pip install negfpy_harmonic-1.0.1-py3-none-any.whl`.
+The source archive includes TaN and graphene examples and tests.
+Run `negf-harmonic examples/tan/check_178.json` from the unpacked source
+directory to reproduce the single-frequency check.
 
-This release establishes two validated, explicitly separated workflows:
+## 1.0.0
 
-- the existing harmonic open-device NEGF solver; and
-- periodic-crystal intrinsic three-phonon thermal transport in the
-  single-mode relaxation-time approximation (SMRTA).
-
-The new stable `negfpy.bulk` namespace provides audited phono3py FC2/FC3
-ingestion, phonon bands, total and atom/Cartesian-projected DOS, analytic
-group velocities, mode heat capacities, three-phonon linewidths and
-population lifetimes, mean free paths, mode- and tensor-resolved SMRTA
-conductivity, cumulative conductivity, and schema-checked HDF5 archives.
-
-The silicon qualification is an exact-input implementation comparison on
-3x3x3, 5x5x5, and 11x11x11 meshes. It does not certify physical mesh or
-smearing convergence for a quoted silicon conductivity.
-
-Not included in 1.0 are iterative LBTE, isotope/boundary/four-phonon
-scattering, polar non-analytical corrections, or real-material anharmonic
-device NEGF. The latter is the principal 2.0 development target.
+- Standalone harmonic phonon NEGF distribution using the established NEGFPy
+  harmonic solver, IFC mapping and model construction.
+- Direct `negf-harmonic input.json` and `python -m negfpy input.json` commands.
+- One JSON configuration for model, sampling, solver, output and Phonopy
+  force-constant/unit-cell/supercell paths; Quantum ESPRESSO IFC reading retained.
+- Documented numerical tables, plots, diagnostics and run reports.
+- TaN and graphene examples with explicit input provenance and coarse settings.

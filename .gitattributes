@@ -1,18 +1,7 @@
-# Normalize text files and enforce LF line endings in-repo/worktree for code.
-* text=auto
-
-# Source and config files
-*.py text eol=lf
-*.toml text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
-*.md text eol=lf
-*.json text eol=lf
-*.txt text eol=lf
-*.gitignore text eol=lf
-*.gitattributes text eol=lf
-
-# Windows scripts keep CRLF for compatibility
-*.bat text eol=crlf
-*.cmd text eol=crlf
-*.ps1 text eol=crlf
+# Preserve supplied example inputs byte for byte on every platform.
+examples/tan/FORCE_CONSTANTS -text -diff
+examples/tan/POSCAR -text -diff
+examples/tan/SPOSCAR -text -diff
+examples/graphene/FORCE_CONSTANTS -text -diff
+examples/graphene/POSCAR -text -diff
+examples/graphene/SPOSCAR -text -diff

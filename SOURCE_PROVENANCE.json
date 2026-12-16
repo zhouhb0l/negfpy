@@ -1,0 +1,221 @@
+{
+  "schema": "negfpy-harmonic.source-provenance.v1",
+  "product": "NEGFPy Harmonic",
+  "version": "1.0.1",
+  "origin_repository": "https://github.com/zhouhb0l/negfpy",
+  "source_commit": "5cf7ea7619c11120064162650dac7ef1ab7bbb72",
+  "native_development_base_commit": "2ef67f5292b7aa448eff2cc0aa71a36155af4d0a",
+  "selection": "Existing harmonic core, models, IFC readers/mapping and JSON workflow. Anharmonic and bulk-SMRTA source remains in the retained development repository and Git history.",
+  "changes": [
+    "Installable harmonic-only distribution and direct command",
+    "Explicit Phonopy unit-cell/supercell geometry validation and POSCAR scaling",
+    "JSON-relative input/output paths and complete report provenance",
+    "Portable TaN and graphene examples with selected existing IFC inputs",
+    "1.0.1 preserves resolved Phonopy image weights and pairs opposite translations for the requested Hermitian convention before grouping.",
+    "1.0.1 adds regression tests for Fourier equivalence and the TaN ballistic transmission at one frequency."
+  ],
+  "solver_policy": "The Green-function solver, conductance integral, source reader and numerical thresholds are unchanged. The Phonopy model construction changed in 1.0.1. The listed original hashes describe the upstream selection.",
+  "selected_original_source_files": [
+    {
+      "path": "src/negfpy/__init__.py",
+      "bytes": 4310,
+      "sha256": "2cee944025b69ee539b47779c151a6673d9980715cf96c3170cdf6bd4bfed60e"
+    },
+    {
+      "path": "src/negfpy/core/__init__.py",
+      "bytes": 2243,
+      "sha256": "f13f306a355b3dae40ab3296ff7093598e40aec29d79d650502371f2f5ae891a"
+    },
+    {
+      "path": "src/negfpy/core/dispersion.py",
+      "bytes": 4343,
+      "sha256": "ef371ee56815db48da91fae0d46a508d06b2da98f0cee89af90a21bca83e50ce"
+    },
+    {
+      "path": "src/negfpy/core/dos.py",
+      "bytes": 13068,
+      "sha256": "142d07550245ec02db49730c30ccf130070997fe0c06be56f17e1a518f5bd598"
+    },
+    {
+      "path": "src/negfpy/core/fcs.py",
+      "bytes": 5365,
+      "sha256": "663b3cea9ab2e111f6ce567337f3babc712d3827dcec0214cac19f066fc850b4"
+    },
+    {
+      "path": "src/negfpy/core/negf.py",
+      "bytes": 26935,
+      "sha256": "63f4fa8c55cef58a7f51c83a7a15daa816e61b48a3a0e75c04a9b2ef9d5a95cf"
+    },
+    {
+      "path": "src/negfpy/core/surface_gf.py",
+      "bytes": 10616,
+      "sha256": "9e59d8088dda991f205fdd0f7c575da641444035487ffe5907a1172da90c23f3"
+    },
+    {
+      "path": "src/negfpy/core/thermal_current.py",
+      "bytes": 6487,
+      "sha256": "39a12c764c97d0cab5dfe09e4389428ea7823bb5c6ab809c3a3f9aaec7232907"
+    },
+    {
+      "path": "src/negfpy/core/types.py",
+      "bytes": 3013,
+      "sha256": "c8b101e3d62f3f1d45329be74963af19dbcdb698ee46193b30d462c360b4ca2d"
+    },
+    {
+      "path": "src/negfpy/io/__init__.py",
+      "bytes": 345,
+      "sha256": "35c741354e2dec29d60fe321831e0a63ff4feb691930af8ac3b9c7a9fb13c74f"
+    },
+    {
+      "path": "src/negfpy/io/readers/__init__.py",
+      "bytes": 121,
+      "sha256": "d6ef0f1192b34c7b6f0e4a8970c1f8d91edb042c44c7ce4820ebba6c6d9136a9"
+    },
+    {
+      "path": "src/negfpy/io/readers/phonopy.py",
+      "bytes": 24552,
+      "sha256": "98819400fbcedd146fd12bf58473c034f03f27d7a89192db735de5aedb3fb373"
+    },
+    {
+      "path": "src/negfpy/io/readers/qe.py",
+      "bytes": 23947,
+      "sha256": "7e6a2222d02f4095e51598db2a6c7410ddd34194d4ca6a65910bbea5b46b9e74"
+    },
+    {
+      "path": "src/negfpy/io/registry.py",
+      "bytes": 915,
+      "sha256": "1ebd8d3f0d5eef60c11496cdf950296fd5a9681cbe7599df4c09ffbecef0dcfa"
+    },
+    {
+      "path": "src/negfpy/modeling/__init__.py",
+      "bytes": 1390,
+      "sha256": "ddef34f5c318ab2295d45a0ceba81b598bd3c0b83c9908f280e627d61642ed98"
+    },
+    {
+      "path": "src/negfpy/modeling/atomic_masses.py",
+      "bytes": 2724,
+      "sha256": "a859fa877b8788a76624474421fc263759d7a7dc49b1f53415333f6d94f11863"
+    },
+    {
+      "path": "src/negfpy/modeling/builders/__init__.py",
+      "bytes": 392,
+      "sha256": "7e67fd9a1f383ec4dc238bae407b0c72dea101f38b001901474a9fbcd150c85f"
+    },
+    {
+      "path": "src/negfpy/modeling/builders/ifc_to_terms.py",
+      "bytes": 11730,
+      "sha256": "5c048fc85e73381c68f5bbef32aff148899e5c4c046311c845334cef9e1c2b8b"
+    },
+    {
+      "path": "src/negfpy/modeling/builders/interface_builder.py",
+      "bytes": 698,
+      "sha256": "4be168575f4b933ff04007789270f07f5bd285bddccb08bce3c51fccdde31660"
+    },
+    {
+      "path": "src/negfpy/modeling/builders/material_kspace_builder.py",
+      "bytes": 1592,
+      "sha256": "93b3c8dbdebc6905c82102f78a95c298327d43dbd4937f4f68b174fd215f2703"
+    },
+    {
+      "path": "src/negfpy/modeling/ifc_tools.py",
+      "bytes": 2076,
+      "sha256": "7e0fbea68d5809ef3ffa8ee46a4f8c6fe42d3c38d19c1d4d8b4e61e733c4c84d"
+    },
+    {
+      "path": "src/negfpy/modeling/schema/__init__.py",
+      "bytes": 186,
+      "sha256": "1e9b0366fdd5874a3548a68b93c37101a6154710a0cd7843dfb4600abb83b837"
+    },
+    {
+      "path": "src/negfpy/modeling/schema/build_config.py",
+      "bytes": 509,
+      "sha256": "c047a700a4f54e5b855961ead402d8f3635723fad5d6b65120e5b014f3768714"
+    },
+    {
+      "path": "src/negfpy/modeling/schema/ifc_data.py",
+      "bytes": 829,
+      "sha256": "4bcde1773c67d4c65c74e8e6cac67eeffd9adab9b00d228a41167218b85216ec"
+    },
+    {
+      "path": "src/negfpy/modeling/schema/interface_data.py",
+      "bytes": 574,
+      "sha256": "424acd2deae919d1fa433a7e6730f4be24b6a875a0799c5e1fba66647da6072f"
+    },
+    {
+      "path": "src/negfpy/modeling/units.py",
+      "bytes": 1691,
+      "sha256": "a340820635b831345a09801467711f1498ed1b0425e8d14383a8bacc1e813c32"
+    },
+    {
+      "path": "src/negfpy/modeling/validators/__init__.py",
+      "bytes": 642,
+      "sha256": "36e959a1835ff5a433fe55e2a1bb12b9995b8b6f9e38fcc98db0c208a13b4bba"
+    },
+    {
+      "path": "src/negfpy/modeling/validators/dynamical_reference.py",
+      "bytes": 23816,
+      "sha256": "5401d67753507d2822f1aa3ee0541354e21a868d8a76bcdda094efd7793ec131"
+    },
+    {
+      "path": "src/negfpy/modeling/validators/ifc_audit.py",
+      "bytes": 37439,
+      "sha256": "31bdba4c6f1fc19a146beaff0229db4aae2a03211ef0b2fb5bf326815f169fcd"
+    },
+    {
+      "path": "src/negfpy/modeling/validators/ifc_validator.py",
+      "bytes": 1313,
+      "sha256": "a9a676ac57df11a6f5b92832ecb9feea963cc1268e4537f9002de8f9952d2eb9"
+    },
+    {
+      "path": "src/negfpy/modeling/validators/model_validator.py",
+      "bytes": 496,
+      "sha256": "541a8bbe51aefea89f4dd523aec4036f36fa8f9513399b42918059f2bb70fda9"
+    },
+    {
+      "path": "src/negfpy/models/__init__.py",
+      "bytes": 922,
+      "sha256": "a75dfdfae6a341033044b748e43d8ce7fa2b3879d90c8477d3c844659981693c"
+    },
+    {
+      "path": "src/negfpy/models/chain.py",
+      "bytes": 2130,
+      "sha256": "d457e130ff58126178d5e19c77af41f0078d96f4b658fd0ab9ff190c9c1607a8"
+    },
+    {
+      "path": "src/negfpy/models/lattice_kspace.py",
+      "bytes": 5295,
+      "sha256": "8231624d2131ff41cf9d8d045b03194cb7d24014a2ba59a7066daa5355f71522"
+    },
+    {
+      "path": "src/negfpy/models/material_kspace.py",
+      "bytes": 7233,
+      "sha256": "cd66d17cb66ce33dd02fc2693acc02d77f5c62aeec9c791e00aaf3cfd6685872"
+    },
+    {
+      "path": "src/negfpy/models/multidof.py",
+      "bytes": 4492,
+      "sha256": "12686bad4bb5fcaf29d9574946d6789049a8c3bf203ba139c237e69ae9d427fd"
+    },
+    {
+      "path": "src/negfpy/workflows/__init__.py",
+      "bytes": 109,
+      "sha256": "159cf37e038cbc97c2c87a639ddf53bbbf770d3b4dcc81f18134791100eae5ce"
+    },
+    {
+      "path": "src/negfpy/workflows/_ifc_audit.py",
+      "bytes": 2781,
+      "sha256": "fc2f0a9aaa5da3ecf0adc04f67abef717d4b7281a128b81310ef9146031e1d65"
+    },
+    {
+      "path": "src/negfpy/workflows/ifc_bulk.py",
+      "bytes": 159069,
+      "sha256": "1c370479a7d34d7e9399d98851b67f814765f7a3123059f02a875bb779c5ac62"
+    }
+  ],
+  "example_provenance": "examples/input-provenance.json",
+  "previous_harmonic_release": {
+    "version": "1.0.0",
+    "commit": "c0fccfca96727a172f9ecea348e1b1781ac78ed6",
+    "published": false
+  }
+}

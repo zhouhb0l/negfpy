@@ -1,0 +1,72 @@
+{
+  "ifc": {
+    "dy_cutoff": null,
+    "dz_cutoff": null,
+    "enforce_asr": false,
+    "path": "FORCE_CONSTANTS",
+    "reader": "phonopy",
+    "supercell_poscar": "SPOSCAR",
+    "unitcell_poscar": "POSCAR",
+    "supercell": [
+      4,
+      4,
+      4
+    ]
+  },
+  "kmesh": {
+    "dimension": 2,
+    "low_cm1": 100.0,
+    "mode": "shifted",
+    "nk": 12,
+    "nk_low": 16
+  },
+  "model": {
+    "auto_principal_layer_enlargement": true,
+    "drop_nyquist_transverse": false,
+    "enforce_hermitian_fc00": true,
+    "infer_fc01_from_negative_dx": true,
+    "mass_mode": "ifc",
+    "n_layers": 30,
+    "nyquist_split_half": true,
+    "onsite_pinning": 0.0,
+    "principal_layer_size": 4,
+    "transport_direction": 1
+  },
+  "omega": {
+    "min": 0.0,
+    "fmax_cm1": 178.42973127,
+    "auto_max": false,
+    "n_points": 2
+  },
+  "run": {
+    "name": "tan_x_178",
+    "calculation": "transmission",
+    "output_mode": "flat",
+    "output_dir": "../../generated/tan_x_178",
+    "write_plot": false,
+    "write_data": true,
+    "write_report": true,
+    "release_preflight": false
+  },
+  "solver": {
+    "collect_rejected": false,
+    "eta_device": null,
+    "eta_fixed": 0.0001,
+    "eta_ratio_cm1_min": null,
+    "eta_scheme": "adaptive",
+    "eta_values": [
+      1e-08,
+      1e-07,
+      1e-06,
+      1e-05,
+      0.0001,
+      0.001
+    ],
+    "max_channel_factor": 1.5,
+    "max_eta_over_omega": null,
+    "min_success_fraction": 0.7,
+    "nonnegative_tolerance": 1e-08,
+    "omega_scale_mode": "none",
+    "surface_gf_method": "generalized_eigen_svd"
+  }
+}

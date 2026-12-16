@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from negfpy.modeling.ifc_tools import has_phonopy_images, phonopy_hermitian_part
 from negfpy.modeling.schema import BuildConfig, IFCData, IFCTerm
 from negfpy.modeling.validators import validate_ifc_data, validate_transport_connectivity
 
@@ -28,7 +29,7 @@ def infer_principal_layer_size(ifc: IFCData, config: BuildConfig | None = None) 
         # a single signed shift (e.g., dx=-2 for nr1=4). Oversized principal
         # layers can then split this Nyquist coupling across fc00/fc10 in a
         # direction-dependent way.
-        if _ifc_has_full_realspace_grid(ifc):
+        if not has_phonopy_images(ifc.metadata) and _ifc_has_full_realspace_grid(ifc):
             nr = ifc.metadata.get("nr") if isinstance(ifc.metadata, dict) else None
             nr1 = None
             if isinstance(nr, (list, tuple)) and len(nr) == 3:
@@ -166,6 +167,12 @@ def build_fc_terms(
     validate_ifc_data(ifc)
     validate_transport_connectivity(ifc)
 
+    # Shortest-vector weights already resolve all periodic images. Their
+    # number can coincide with nr1*nr2*nr3 without being an FFT grid.
+    resolved = has_phonopy_images(ifc.metadata)
+    if resolved and config.enforce_hermitian_fc00:
+        ifc, _ = phonopy_hermitian_part(ifc)
+
     fc00_acc: defaultdict[Shift2D, Array] = defaultdict(lambda: np.zeros((0, 0), dtype=config.dtype))
     fc01_acc: defaultdict[Shift2D, Array] = defaultdict(lambda: np.zeros((0, 0), dtype=config.dtype))
     fc10_acc: defaultdict[Shift2D, Array] = defaultdict(lambda: np.zeros((0, 0), dtype=config.dtype))
@@ -175,7 +182,9 @@ def build_fc_terms(
     present_shifts = {(int(term.dx), int(term.dy), int(term.dz)) for term in ifc.terms}
     is_full_grid = _ifc_has_full_realspace_grid(ifc)
     has_complete_transport_axis_grid = _ifc_has_complete_transport_axis_grid(ifc)
-    enable_negative_dx_inference = config.infer_fc01_from_negative_dx and not has_complete_transport_axis_grid
+    enable_negative_dx_inference = (
+        config.infer_fc01_from_negative_dx and not resolved and not has_complete_transport_axis_grid
+    )
     terms_in = ifc.terms
 
     nr = ifc.metadata.get("nr") if isinstance(ifc.metadata, dict) else None
@@ -188,6 +197,7 @@ def build_fc_terms(
     max_abs_dx = max(abs(int(term.dx)) for term in ifc.terms)
     use_nyquist_half_split = bool(
         config.nyquist_split_half
+        and not resolved
         and has_complete_transport_axis_grid
         and not _ifc_has_explicit_nyquist_grid(ifc)
         and nr1 is not None
@@ -261,7 +271,7 @@ def build_fc_terms(
     # For full real-space grids (e.g., QE q2r full nr1*nr2*nr3 terms), forcing
     # Hermitian term-by-term on fc00 alters exact supercell/primitive
     # equivalence. Keep raw assembled fc00 in that case.
-    if config.enforce_hermitian_fc00 and not _ifc_has_full_realspace_grid(ifc):
+    if config.enforce_hermitian_fc00 and not resolved and not is_full_grid:
         fc00 = {k: 0.5 * (b + b.conj().T) for k, b in fc00.items()}
 
     # For non-full-grid inputs that do not provide explicit n=-1 couplings,
