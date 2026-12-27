@@ -3,7 +3,8 @@
 Version 1.1.0 adds optional `initial_self_energy` to `negfpp.run.v1` inputs.
 It accepts the evaluated self-energy from a previous converged `negfpp` result
 with `negfpp.fields.v1` fields and a `negfpp.result.v1` report, including results
-written by versions 1.0.0–1.0.2. This option supports all three SCBA methods.
+written by versions 1.0.0–1.0.2. This option supports all SCBA methods,
+including [Aegis](AEGIS.md).
 
 Add this top-level object to an otherwise ordinary input:
 

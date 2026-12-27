@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Add the opt-in Aegis optimizer for fixed-coupling SCBA, including a
+  cold-start Si24 example, adaptive subspace and reduced Newton steps,
+  static stiffness and positivity checks, and per-trial diagnostics.
+
 ## 1.2.0 — 2026-11-20
 
 - Save an authenticated rolling evaluated-input self-energy checkpoint after each

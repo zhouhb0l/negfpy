@@ -10,6 +10,13 @@ Independent retarded/statistical/spectral channels are retained throughout. No c
 
 Three unmixed Sigma screens and three current screens gate convergence. SCBA self-consistency on one supplied model/grid is distinct from frequency/q/broadening convergence, interface validity and the physical accuracy of the Born approximation.
 
+## Adaptive SCBA
+
+Select [Aegis](AEGIS.md) for a fixed-coupling adaptive subspace solve.
+The controller calls the native full map at every trial and uses the existing
+analytic tangent for optional reduced Newton steps. It leaves the physical
+map, contact broadening and six convergence checks unchanged.
+
 ## Reference/increment SCBA
 
 Set `scba.method` to `"reference-seeded"` to use the existing reference/increment

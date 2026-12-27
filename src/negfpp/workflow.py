@@ -294,9 +294,10 @@ def run(config):
             selected_anchor=anchor,last_evaluated=latest,harmonic_reference_currents_w=harmonic,
             plan=plain(result.plan),scba_config=plain(cfg))
         if getattr(outcome,"diagnostics",None) is not None:
-            report["reference_scba"]=plain(outcome.diagnostics)
-            write_json(output/"reference.json",outcome.diagnostics)
-            report["outputs"]["reference"]="reference.json"
+            key = "aegis" if report["method"] == "aegis" else "reference"
+            report[key+"_scba"]=plain(outcome.diagnostics)
+            write_json(output/(key+".json"),outcome.diagnostics)
+            report["outputs"][key]=key+".json"
         if result.state is not None:
             report["currents_w"]=scalar_state(result.state)["currents_w"]
             save_fields(output/"fields.h5",result.state,grid,mesh,supported.vertex,scale)

@@ -10,6 +10,10 @@ The SCBA outputs below apply to `negfpp.run.v1`. The Method 1 input uses a disti
 
 `convergence.csv` and `iterations.jsonl` retain every completed trial. Three Sigma ratios correspond to retarded/lesser/greater; three current ratios correspond to contact balance/collision power/full balance. Small mixed steps do not substitute for these unmixed residuals.
 
+For `scba.method` set to `"aegis"`, see `aegis.json` or the `aegis_scba`
+section in `report.json`. The [Aegis guide](AEGIS.md) explains support
+Dyson solves, tangent records, stiffness margins and step decisions.
+
 For `scba.method: "reference-seeded"`, `reference.json` and the identical
 `report.json` section `reference_scba` retain the reference/increment controller
 diagnostics:

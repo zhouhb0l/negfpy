@@ -69,6 +69,7 @@ def _solve(
 
     ``anderson1`` preserves the established two-map warm-up and continuation
     policy. ``linear`` uses the existing fixed-mixing solver throughout.
+    ``aegis`` selects safeguarded adaptive subspace acceleration at fixed g.
     ``reference-seeded`` uses the existing exact reference/increment controller
     with same-run selected anchors and bounded analytic feedback. Its first
     map evaluates the supplied self-energy or the default exact-zero state;
@@ -84,8 +85,8 @@ def _solve(
 
     if not isinstance(config, ChannelSCBAConfig):
         raise TypeError("config must be ChannelSCBAConfig.")
-    if method not in {"anderson1", "linear", "reference-seeded"}:
-        raise ValueError("method must be 'anderson1', 'linear', or 'reference-seeded'.")
+    if method not in {"anderson1", "linear", "reference-seeded", "aegis"}:
+        raise ValueError("method must be 'anderson1', 'linear', 'reference-seeded' or 'aegis'.")
     if reference_config is not None and not isinstance(reference_config, dict):
         raise TypeError("reference_config must be a dict when supplied.")
     if reference_config and method != "reference-seeded":
@@ -140,6 +141,15 @@ def _solve(
         if selected + rejected != completed:
             raise RuntimeError("SCBA trial-selection accounting is inconsistent.")
         return SolveOutcome(result, attempted, completed, selected, rejected, tuple(records), diagnostics)
+
+    if method == "aegis":
+        from .aegis import run_aegis
+        result, diagnostics = run_aegis(
+            grid, vertex, dynamical, left, right, scale=scale, g=g, config=config,
+            sigma_initial=sigma_initial, started=started, deadline=deadline,
+            on_start=start, on_evaluation=evaluated,
+        )
+        return outcome(result, diagnostics)
 
     if method == "reference-seeded":
         from .reference import run_reference_feedback

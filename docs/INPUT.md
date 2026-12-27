@@ -35,6 +35,11 @@ The existing restoration and geometry builders verify these identities. Coeffici
 
 ## Solver controls
 
+Set `scba.method` to `"aegis"` for the [Aegis optimizer](AEGIS.md).
+The full-coupling example in `examples/silicon24/aegis.json` starts at zero
+scattering with `g=1`. Aegis uses `mixing` to bound conservative steps
+and chooses acceleration and damping internally. Leave out `reference`.
+
 `method: anderson1` uses two fixed-mixing maps from the default zero input or optional authenticated guess, then the existing bounded depth-one Anderson solver. Strict component/merit selection and PSD proposal backtracking remain in force. `method: linear` uses fixed mixing throughout.
 
 `method: reference-seeded` selects the existing exact reference/increment SCBA controller. The first fresh evaluation starts at exact zero by default, or at the optional authenticated initial guess. Later maps reuse a selected evaluated reference created within this invocation; no saved Green function or controller history is imported. It retains exact resolvent/product increments and every quadratic Born term. The existing two warm-up maps, strict Anderson/analytic selection and PSD proposal backtracking remain in place. Nonlinear attempts are capped at 18, including rejected and failed trials. Analytic tangents have a separate cap of six and do not count as converged physical states.

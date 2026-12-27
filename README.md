@@ -21,6 +21,21 @@ negfpp examples/silicon24/input.json
 
 A release wheel can be installed with `python -m pip install dist/1.2.0/negfpp-1.2.0-py3-none-any.whl`. The source archive includes all three silicon examples and the compact frozen reference. `python -m negfpp INPUT.json` and `negfpp --input INPUT.json` are equivalent entry points.
 
+## Aegis adaptive SCBA optimizer
+
+In an existing finite-device input, set `scba.method` to `"aegis"` and
+`scba.g` to `1.0`. Omit `initial_self_energy` for a cold start. Preserve the
+material, grids, contacts, tolerances and hashes. Choose a fresh output folder.
+Use a build from this checkout for Aegis. The archived 1.2.0 wheel predates it.
+
+```bash
+negfpp --check-input examples/silicon24/aegis.json
+negfpp examples/silicon24/aegis.json
+```
+
+[The Aegis guide](docs/AEGIS.md) explains the step choices, memory and
+time limits, and how to check convergence for a new material.
+
 ## Start from a saved self-energy
 
 Add optional `initial_self_energy` to the SCBA input to use a previous converged
@@ -52,7 +67,7 @@ The numerical engine retains its existing internal `negfpy` namespace. Install t
 
 - Finite layered harmonic devices with exact complete-center cubic endpoint support.
 - Self-consistent cubic Born approximation (SCBA), using the existing statistical/spectral channel solver and full nonlocal interaction blocks.
-- Fixed mixing, strict depth-one Anderson acceleration, or reference-seeded SCBA using exact same-run reference/increment maps and bounded analytic feedback. Physical guards and all six convergence screens remain unchanged.
+- Fixed mixing, strict depth-one Anderson acceleration, reference-seeded SCBA, and the Aegis adaptive optimizer. All retain the physical guards and six convergence screens.
 - Uniform transverse momentum meshes, paired-q thermal contacts and signed angular-frequency grids.
 - Explicit CPU worker, memory, contraction-work, map-count and time-admission budgets.
 - HDF5 harmonic FC2 and crystal mappings read through the existing phono3py readers; cubic energy models restored from saved coefficients and their authenticated geometry/fit report.
@@ -100,6 +115,7 @@ The bundled input writes to `generated/silicon24` in the source directory (`../.
 | `currents.csv` | Evaluated-state contact currents, collision power and balances |
 | `fields.h5` | Selected evaluated Green/self-energy fields and the distinct unevaluated Born image, with frequency/q coordinates |
 | `reference.json` | Reference-map arithmetic, tangent attempts, selected/rejected trials and proposal screens for reference-seeded SCBA |
+| `aegis.json` | Aegis history depth, scan scores when used, support solves, tangent attempts, stiffness and trial decisions |
 | `SHA256SUMS` | Checksums of the saved outputs |
 
 For finite-device SCBA, exit status is zero only after all six original screens pass with no physical/numerical failure. For Method 1, zero requires a qualified donor and successful nonlinear and linear-response probe gates. Bounded or failed runs return nonzero and preserve available diagnostics. A current from a partial run is not accepted interacting transport. Both contact currents are positive **into** the device; a conserving state has `J_left + J_right ≈ 0`.

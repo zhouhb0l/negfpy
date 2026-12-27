@@ -144,8 +144,8 @@ def load_input(path):
         if value >= geometry["n_device_layers"]:
             raise ValueError("interaction layer is outside the device")
     scba = doc["scba"]
-    if scba["method"] not in ("anderson1", "linear", "reference-seeded"):
-        raise ValueError("scba.method must be anderson1, linear or reference-seeded")
+    if scba["method"] not in ("anderson1", "linear", "reference-seeded", "aegis"):
+        raise ValueError("scba.method must be anderson1, linear, reference-seeded or aegis")
     reference = doc.get("reference")
     if "reference" in doc and not isinstance(reference,dict):
         raise ValueError("reference must be an object when provided")
