@@ -13,6 +13,14 @@ if your calculation used the affected image processing. See the
 The harmonic distribution uses the `negfpy` import name. Install it in a
 separate environment from other distributions that provide this name.
 
+## Phonon lead modes
+
+The optional [mode-analysis extension](mode-analysis/README.md) calculates
+transmission, reflection and thermal contributions for individual phonon
+modes. Its [illustrated guide](mode-analysis/docs/USER_GUIDE.md) walks through
+a graphene example and a two-channel scattering calculation. The quickstart
+uses included numerical tables and the harmonic source in this checkout.
+
 ## Install
 
 Use Python 3.11 or newer:

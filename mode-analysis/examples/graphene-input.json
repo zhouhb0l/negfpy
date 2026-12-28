@@ -1,0 +1,45 @@
+{
+  "schema": "negf.mode-analysis.input.v1",
+  "harmonic_root": "../..",
+  "saved_image_ifc2": {
+    "path": "ifc2.hdf5",
+    "sha256": "bec8f349e5e6d26fb753824f993b8567a87afbd5039e937c4a15819734370cfe"
+  },
+  "run": {
+    "name": "graphene-nep",
+    "output_dir": "../generated/graphene-check"
+  },
+  "model": {
+    "transport_direction": 1,
+    "n_layers": 3,
+    "principal_layer_size": null
+  },
+  "omega": {
+    "min": 0.0,
+    "n_points": 17,
+    "auto_max": false,
+    "fmax_cm1": 1700.0
+  },
+  "kmesh": {
+    "dimension": 1,
+    "mode": "shifted",
+    "nk": 2,
+    "nk_low": 2,
+    "low_cm1": 0.0
+  },
+  "solver": {
+    "eta_fixed": 1e-05,
+    "eta_device": 0.0,
+    "surface_gf_method": "generalized_eigen_svd"
+  },
+  "analysis": {
+    "temperature_k": 300.0,
+    "caroli_eta": 1e-08,
+    "caroli_tolerance": 0.0001,
+    "flux_tolerance": 1e-07,
+    "two_dimensional": true,
+    "frequency_policy": "all_original_positive_nodes",
+    "max_frequency_nodes": 17,
+    "max_q_points": 4
+  }
+}

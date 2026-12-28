@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.local/
+generated/
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+.coverage
+/examples/ifc2.hdf5
+/local-inputs/

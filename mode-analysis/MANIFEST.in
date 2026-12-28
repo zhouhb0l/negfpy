@@ -1,0 +1,7 @@
+recursive-include docs *.md *.png
+include examples/README.md examples/graphene-input.json
+include examples/graphene-modes.csv examples/graphene-spectrum.csv
+include examples/quickstart.py examples/read_graphene.py examples/mode_conversion.py
+recursive-include tests *.py
+prune generated
+prune .local

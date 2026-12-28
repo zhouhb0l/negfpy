@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "negf-mode-analysis"
+version = "0.1.0"
+description = "Exploratory physical lead-mode phonon transmission analysis"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2,<3", "scipy>=1.11,<2", "matplotlib>=3.8,<4", "h5py>=3,<4"]
+
+[tool.setuptools.packages.find]
+include = ["mode_analysis*"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+negf-mode-analysis = "mode_analysis.cli:main"
+negf-mode-plot = "mode_analysis.cli:plot_main"
+negf-mode-gallery = "mode_analysis.gallery:main"

@@ -5,3 +5,7 @@ examples/tan/SPOSCAR -text -diff
 examples/graphene/FORCE_CONSTANTS -text -diff
 examples/graphene/POSCAR -text -diff
 examples/graphene/SPOSCAR -text -diff
+
+# The mode-analysis reference check hashes the exact harmonic source bytes.
+src/negfpy/**/*.py text eol=lf
+SOURCE_PROVENANCE.json text eol=lf
